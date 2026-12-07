@@ -30,15 +30,14 @@ function frame(ct) {
   return Buffer.concat([h, ct]);
 }
 
-/* يُرجع النص المشفّر + tag فقط (بلا رأس) — server.js يبني الرأس */
 function seal(key, ctr, dir, plain) {
   const n = nonce(ctr, dir);
   const c = crypto.createCipheriv('chacha20-poly1305', key, n, { authTagLength: 16 });
-  return Buffer.concat([c.update(plain), c.final(), c.getAuthTag()]);
+  return frame(Buffer.concat([c.update(plain), c.final(), c.getAuthTag()]));
 }
 
 function open(key, ctr, dir, buf) {
-  if (buf.length < 17) return null;
+  if (buf.length < 16) return null;
   const n = nonce(ctr, dir);
   const tag = buf.subarray(buf.length - 16);
   const ct = buf.subarray(0, buf.length - 16);
