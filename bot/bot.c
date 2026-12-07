@@ -199,7 +199,7 @@ static int frame_send(uint8_t type, const void *data, size_t n){
     if (g_sock<0 || !g_skey[0]) return -1;
     uint8_t nonce[12]; mknonce(nonce,g_tx++,2);
     uint8_t *buf=malloc(n+32); if(!buf) return -1;
-    int cl=aead_seal(g_skey,nonce,data,n,buf);
+    int cl=aead_seal(g_skey,nonce,NULL,0,data,n,buf);
     if (cl<0){ free(buf); return -1; }
     uint8_t hdr[5]; hdr[0]=0xAA; memcpy(hdr+1,&cl,4);
     int r1=raw_send(g_sock,hdr,5);
@@ -381,10 +381,13 @@ static void do_lan(void){
 
 /* ─── claim ─── */
 static void do_chal(const char *n){
-    char m[160]; snprintf(m,sizeof m,"%s%s",g_tok,n);
+    char nn[96]; snprintf(nn,sizeof nn,"%s",n);
+    size_t l=strlen(nn);
+    while(l && (nn[l-1]=='\n' || nn[l-1]=='\r')) nn[--l]=0;
+    char m[160]; snprintf(m,sizeof m,"%s%s",g_tok,nn);
     uint8_t h[32]; sha256((uint8_t*)m,strlen(m),h);
     char hx[65]; hex32(h,hx);
-    char o[128]; snprintf(o,sizeof o,"PROOF %s %s\n",n,hx);
+    char o[128]; snprintf(o,sizeof o,"PROOF %s %s\n",nn,hx);
     text_send(o);
 }
 
@@ -494,7 +497,7 @@ static void worker(void){
                     if (rbl<5+(size_t)cl) break;
                     uint8_t nonce[12]; mknonce(nonce,g_rx++,1);
                     uint8_t dec[8192];
-                    int pl=aead_open(g_skey,nonce,rbuf+5,(size_t)cl,dec);
+                    int pl=aead_open(g_skey,nonce,NULL,0,rbuf+5,(size_t)cl,dec);
                     if (pl<0){ rbl=0; break; }
                     dec[pl]=0;
                     dispatch((char*)dec,(size_t)pl);
