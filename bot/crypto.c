@@ -172,34 +172,42 @@ static void poly1305(const uint8_t key[32], const uint8_t *m, size_t n, uint8_t 
     memcpy(mac+0,&o0,4); memcpy(mac+4,&o1,4); memcpy(mac+8,&o2,4); memcpy(mac+12,&o3,4);
 }
 
-/* ─── AEAD ─── */
+/* ─── AEAD (RFC 8439 §2.8) ───
+   mac_data = aad || pad16(aad) || ct || pad16(ct) || le64(al) || le64(n)
+   pk = أول 32 بايت من بلوك ChaCha20 بالعدّاد 0 (لا يُستخدم للتحصيص). */
 static int aead_mac(const uint8_t key[32], const uint8_t nonce[12],
+                    const uint8_t *aad, size_t al,
                     const uint8_t *ct, size_t n, uint8_t tag[16]){
-    uint8_t pk[32]; chacha_block(key,nonce,0,pk);
-    size_t tl = n + 16 + 16;
-    uint8_t *b = malloc(tl); if(!b) return -1;
-    if (n) memcpy(b, ct, n);
-    memset(b+n, 0, 16);
-    uint64_t nn = n; memcpy(b+n+16, &nn, 8);
-    uint64_t zero = 0; memcpy(b+n+24, &zero, 8);
-    poly1305(pk, b, tl, tag);
+    uint8_t blk[64]; chacha_block(key,nonce,0,blk);
+    size_t ap = al ? (16 - (al & 15)) & 15 : 0;
+    size_t cp = n  ? (16 - (n  & 15)) & 15 : 0;
+    size_t tl = al + ap + n + cp + 16;
+    uint8_t *b = calloc(1, tl ? tl : 1); if(!b) return -1;
+    size_t o = 0;
+    if (al){ memcpy(b, aad, al); o = al + ap; }
+    if (n) { memcpy(b+o, ct, n); o += n + cp; }
+    uint64_t al64 = (uint64_t)al, n64 = (uint64_t)n;
+    memcpy(b+o, &al64, 8); memcpy(b+o+8, &n64, 8);
+    poly1305(blk, b, tl, tag);
     free(b); return 0;
 }
 
 int aead_seal(const uint8_t key[32], const uint8_t nonce[12],
+              const uint8_t *aad, size_t al,
               const uint8_t *pt, size_t n, uint8_t *out) {
     chacha_xor(key,nonce,pt,n,out);
     uint8_t tag[16];
-    if (aead_mac(key,nonce,out,n,tag)!=0) return -1;
+    if (aead_mac(key,nonce,aad,al,out,n,tag)!=0) return -1;
     memcpy(out+n,tag,16);
     return (int)(n+16);
 }
 int aead_open(const uint8_t key[32], const uint8_t nonce[12],
+              const uint8_t *aad, size_t al,
               const uint8_t *ct, size_t n, uint8_t *out) {
     if (n < 16) return -1;
     size_t cl = n-16;
     uint8_t tag[16];
-    if (aead_mac(key,nonce,ct,cl,tag)!=0) return -1;
+    if (aead_mac(key,nonce,aad,al,ct,cl,tag)!=0) return -1;
     uint8_t d=0; int i;
     for(i=0;i<16;i++) d |= tag[i]^ct[cl+i];
     if (d) return -1;
