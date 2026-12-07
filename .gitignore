@@ -1,0 +1,9 @@
+node_modules/
+*.db
+*.db-*
+*.pid
+*.log
+c2/payloads/*
+!c2/payloads/.keep
+__pycache__/
+*.pyc
